@@ -36,6 +36,46 @@ A recommended insulin dose **range**, with a plain-language explanation of how t
 1. The user enters the inputs (natural language is fine).
 2. The model estimates a dose range and explains it.
 
+## What's built so far
+
+### Carb coverage and insulin on board (`insulin_math.py`)
+
+`calculate_carb_coverage_and_iob()` works out two separate values:
+
+- **Carb coverage** = current meal carbs (g) ÷ insulin-to-carb ratio (g per unit)
+- **Estimated insulin on board (IOB)** = previous rapid-acting dose (units) × fraction still active
+
+It also returns the previous meal's carbs, as context only.
+
+Design decisions:
+
+- The two values stay separate. IOB is **not** subtracted from carb coverage, and the result is
+  not called a recommended dose. Previous meal carbs don't show how much of the last dose was for
+  food and how much was a glucose correction, so they can't be used to net the two off.
+- There are no built-in treatment settings. The insulin-to-carb ratio and the insulin action model
+  (`remaining_fraction`, a function from elapsed minutes to the fraction still active, 0 to 1) must
+  be supplied every time.
+- Inputs are validated. Numbers must be finite and nonnegative, the ratio must be positive, and the
+  action model must return a finite value from 0 to 1. Anything else raises an error.
+
+**Run it in the terminal:**
+
+```bash
+python3 insulin_math.py
+```
+
+It asks for each value in turn. The terminal version has no insulin action model, so you enter
+the fraction still active as read from your bolus calculator's model.
+
+**Run the tests** (Python standard library only, no install needed):
+
+```bash
+python3 -m unittest -v
+```
+
+The tests in `test_insulin_math.py` use a stubbed action model and arbitrary numbers, not anyone's
+treatment settings.
+
 ## Open questions
 
 - [ ] Tech stack (mobile, web, or chat-based?)
