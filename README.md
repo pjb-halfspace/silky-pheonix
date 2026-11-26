@@ -124,9 +124,13 @@ The history tests also run against Postgres when `TEST_DATABASE_URL` is set to a
   Frankfurt (`fra1`).
 - The database is Neon Postgres, added from the Vercel Marketplace in the Frankfurt region. It
   provides `DATABASE_URL`, and the table is created on first use.
-- Production needs `APP_PASSWORD` set in the Vercel project's environment variables.
+- Live at https://silky-phoenix.vercel.app (Vercel project `silky-phoenix`, Neon database
+  `silky-phoenix-db`, connected to Production only).
+- Production needs `APP_PASSWORD` set in the Vercel project's environment variables. Set it in the
+  dashboard (Settings → Environment Variables), so it never appears on a command line. A new value
+  only takes effect after a redeploy.
 - `.vercelignore` keeps local data, virtualenvs and build output out of uploads.
-- Deploy with `npx vercel deploy --prod`.
+- Deploy from the CLI with `vercel deploy --prod` (no Git integration).
 
 ## Open questions
 
