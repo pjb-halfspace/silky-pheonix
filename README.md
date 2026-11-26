@@ -67,18 +67,46 @@ python3 insulin_math.py
 It asks for each value in turn. The terminal version has no insulin action model, so you enter
 the fraction still active as read from your bolus calculator's model.
 
-**Run the tests** (Python standard library only, no install needed):
+**Run the tests** (the math tests need only the standard library):
 
 ```bash
-python3 -m unittest -v
+python3 -m unittest -v test_insulin_math
 ```
 
 The tests in `test_insulin_math.py` use a stubbed action model and arbitrary numbers, not anyone's
 treatment settings.
 
+### Web app (`api.py` + `web/`)
+
+- **Backend:** FastAPI (`api.py`). `POST /api/carb-coverage` calls `calculate_carb_coverage_and_iob`
+  directly and returns its two values separately. Validation errors come back as 422 with the
+  message from `insulin_math`.
+- **Frontend:** React + TypeScript with Vite (`web/`). The dev server proxies `/api` to port 8000.
+- Python dependencies are managed with [uv](https://docs.astral.sh/uv/), frontend ones with npm.
+
+**Run it** (needs `uv` and Node):
+
+```bash
+./dev.sh
+```
+
+Then open the URL Vite prints (usually http://localhost:5173). To run the two halves separately:
+
+```bash
+uv run uvicorn api:app --reload        # API on http://127.0.0.1:8000
+cd web && npm install && npm run dev   # UI
+```
+
+**Checks:**
+
+```bash
+uv run python -m unittest -v           # Python tests (math + API)
+cd web && npm run typecheck && npm run lint && npm test
+```
+
 ## Open questions
 
-- [ ] Tech stack (mobile, web, or chat-based?)
+- [x] Tech stack: web first, React frontend on a FastAPI backend
 - [ ] Estimation approach: rule-based formula (carb ratio + correction factor) with lifestyle
       adjustments, an LLM, or both
 - [ ] Where profile and dose history are stored, and how it is kept private
