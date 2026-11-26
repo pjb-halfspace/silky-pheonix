@@ -82,6 +82,11 @@ treatment settings.
   directly and returns its two values separately. Validation errors come back as 422 with the
   message from `insulin_math`.
 - **Frontend:** React + TypeScript with Vite (`web/`). The dev server proxies `/api` to port 8000.
+- **History:** every successful calculation is saved with a UTC timestamp, all inputs and both
+  results, in a local SQLite file (`history.py`, standard library only). `GET /api/history` returns
+  the latest 50, newest first, and the UI lists them under the form. Rejected inputs are not saved.
+  The file is `data/silky.db` (git-ignored); set `SILKY_DB_PATH` to use another one. Inspect it with
+  `sqlite3 data/silky.db "select * from estimates"`.
 - Python dependencies are managed with [uv](https://docs.astral.sh/uv/), frontend ones with npm.
 
 **Run it** (needs `uv` and Node):
@@ -109,5 +114,5 @@ cd web && npm run typecheck && npm run lint && npm test
 - [x] Tech stack: web first, React frontend on a FastAPI backend
 - [ ] Estimation approach: rule-based formula (carb ratio + correction factor) with lifestyle
       adjustments, an LLM, or both
-- [ ] Where profile and dose history are stored, and how it is kept private
+- [ ] Where profile and dose history are stored once hosted (local SQLite for now), and how it is kept private (health data under GDPR)
 - [ ] Exercise and stress inputs: in the MVP or later?

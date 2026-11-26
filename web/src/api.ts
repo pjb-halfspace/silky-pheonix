@@ -34,3 +34,15 @@ export async function fetchCarbCoverage(request: CarbCoverageRequest): Promise<C
   }
   return response.json()
 }
+
+export type HistoryEntry = CarbCoverageRequest &
+  CarbCoverageResult & {
+    id: number
+    created_at: string
+  }
+
+export async function fetchHistory(): Promise<HistoryEntry[]> {
+  const response = await fetch('/api/history')
+  if (!response.ok) throw new Error(`Could not load history (${response.status}).`)
+  return response.json()
+}

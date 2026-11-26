@@ -7,9 +7,15 @@ import unittest
 
 from fastapi.testclient import TestClient
 
-from api import app
+import history
+from api import app, get_db
 
-client = TestClient(app)
+
+def fresh_client():
+    """A client backed by its own in-memory database."""
+    conn = history.connect(":memory:")
+    app.dependency_overrides[get_db] = lambda: conn
+    return TestClient(app)
 
 
 def body(**overrides):
@@ -26,8 +32,14 @@ def body(**overrides):
 
 
 class CarbCoverageEndpointTests(unittest.TestCase):
+    def setUp(self):
+        self.client = fresh_client()
+
+    def tearDown(self):
+        app.dependency_overrides.clear()
+
     def test_returns_the_two_values_separately(self):
-        response = client.post("/api/carb-coverage", json=body())
+        response = self.client.post("/api/carb-coverage", json=body())
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
@@ -40,13 +52,13 @@ class CarbCoverageEndpointTests(unittest.TestCase):
         )
 
     def test_validation_errors_come_back_as_422_with_the_message(self):
-        response = client.post("/api/carb-coverage", json=body(carbs_per_unit=0))
+        response = self.client.post("/api/carb-coverage", json=body(carbs_per_unit=0))
 
         self.assertEqual(response.status_code, 422)
         self.assertIn("carbs_per_unit must be positive", response.json()["detail"])
 
     def test_out_of_range_fraction_is_rejected(self):
-        response = client.post("/api/carb-coverage", json=body(fraction_still_active=1.5))
+        response = self.client.post("/api/carb-coverage", json=body(fraction_still_active=1.5))
 
         self.assertEqual(response.status_code, 422)
         self.assertIn("from 0 to 1", response.json()["detail"])
@@ -54,9 +66,25 @@ class CarbCoverageEndpointTests(unittest.TestCase):
     def test_missing_field_is_rejected(self):
         values = body()
         del values["carbs_per_unit"]
-        response = client.post("/api/carb-coverage", json=values)
+        response = self.client.post("/api/carb-coverage", json=values)
 
         self.assertEqual(response.status_code, 422)
+
+    def test_successful_calculation_is_saved_to_history(self):
+        self.client.post("/api/carb-coverage", json=body())
+        self.client.post("/api/carb-coverage", json=body(current_meal_carbs_g=30))
+
+        rows = self.client.get("/api/history").json()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["current_meal_carbs_g"], 30.0)  # newest first
+        self.assertEqual(rows[0]["carb_coverage_units"], 3.0)
+        self.assertEqual(rows[1]["fraction_still_active"], 0.25)
+        self.assertIn("created_at", rows[0])
+
+    def test_rejected_input_is_not_saved(self):
+        self.client.post("/api/carb-coverage", json=body(carbs_per_unit=0))
+
+        self.assertEqual(self.client.get("/api/history").json(), [])
 
 
 if __name__ == "__main__":

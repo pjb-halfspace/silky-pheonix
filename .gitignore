@@ -10,3 +10,5 @@ dist/
 build/
 .playwright-mcp/
 *.tsbuildinfo
+data/
+*.db

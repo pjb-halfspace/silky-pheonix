@@ -1,5 +1,12 @@
-import { useState, type FormEvent } from 'react'
-import { fetchCarbCoverage, type CarbCoverageRequest, type CarbCoverageResult } from './api'
+import { useEffect, useState, type FormEvent } from 'react'
+import {
+  fetchCarbCoverage,
+  fetchHistory,
+  type CarbCoverageRequest,
+  type CarbCoverageResult,
+  type HistoryEntry,
+} from './api'
+import History from './History'
 
 type FieldName = keyof CarbCoverageRequest
 
@@ -49,6 +56,29 @@ export default function App() {
   const [result, setResult] = useState<CarbCoverageResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [history, setHistory] = useState<HistoryEntry[] | null>(null)
+  const [historyError, setHistoryError] = useState<string | null>(null)
+
+  function loadHistory(isCurrent: () => boolean = () => true) {
+    fetchHistory().then(
+      (rows) => {
+        if (!isCurrent()) return
+        setHistory(rows)
+        setHistoryError(null)
+      },
+      (err) => {
+        if (isCurrent()) setHistoryError(err instanceof Error ? err.message : String(err))
+      },
+    )
+  }
+
+  useEffect(() => {
+    let current = true
+    loadHistory(() => current)
+    return () => {
+      current = false
+    }
+  }, [])
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -68,6 +98,7 @@ export default function App() {
     setLoading(true)
     try {
       setResult(await fetchCarbCoverage(request))
+      loadHistory()
     } catch (err) {
       setResult(null)
       setError(err instanceof Error ? err.message : String(err))
@@ -174,6 +205,8 @@ export default function App() {
           )}
         </section>
       </main>
+
+      <History entries={history} error={historyError} />
     </div>
   )
 }

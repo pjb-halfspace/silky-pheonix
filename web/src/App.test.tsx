@@ -19,18 +19,26 @@ async function fillAll(user: ReturnType<typeof userEvent.setup>) {
   }
 }
 
-function mockFetch(status: number, body: unknown) {
-  const fetchMock = vi.fn().mockResolvedValue(
-    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }),
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+/** Answers POST /api/carb-coverage with the given response, and GET /api/history with `historyRows`. */
+function mockFetch(status: number, body: unknown, historyRows: unknown[] = []) {
+  const fetchMock = vi.fn(async (url: string) =>
+    url === '/api/history' ? json(200, historyRows) : json(status, body),
   )
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
 }
 
+const calculateCalls = (fetchMock: ReturnType<typeof mockFetch>) =>
+  fetchMock.mock.calls.filter(([url]) => url === '/api/carb-coverage') as unknown as [string, RequestInit][]
+
 afterEach(() => vi.unstubAllGlobals())
 
 describe('App', () => {
   it('starts with every field empty', () => {
+    mockFetch(200, {})
     render(<App />)
     for (const input of screen.getAllByRole('spinbutton')) {
       expect(input).toHaveValue(null)
@@ -49,7 +57,7 @@ describe('App', () => {
     await fillAll(user)
     await user.click(screen.getByRole('button', { name: 'Calculate' }))
 
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+    expect(JSON.parse(calculateCalls(fetchMock)[0][1].body as string)).toEqual({
       current_meal_carbs_g: 60,
       previous_dose_units: 4,
       elapsed_minutes_since_previous_dose: 90,
@@ -69,7 +77,7 @@ describe('App', () => {
 
     await user.click(screen.getByRole('button', { name: 'Calculate' }))
 
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(calculateCalls(fetchMock)).toHaveLength(0)
     expect(screen.getByRole('alert')).toHaveTextContent('Fill in every field')
   })
 
@@ -82,5 +90,41 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: 'Calculate' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('carbs_per_unit must be positive')
+  })
+
+  it('shows saved history and reloads it after a calculation', async () => {
+    const row = {
+      id: 1,
+      created_at: '2026-01-02T03:04:05+00:00',
+      current_meal_carbs_g: 60,
+      previous_dose_units: 4,
+      elapsed_minutes_since_previous_dose: 90,
+      previous_meal_carbs_g: 45,
+      carbs_per_unit: 10,
+      fraction_still_active: 0.25,
+      carb_coverage_units: 6,
+      estimated_iob_units: 1,
+    }
+    const fetchMock = mockFetch(200, { carb_coverage_units: 6, estimated_iob_units: 1, previous_meal_carbs_g: 45 }, [row])
+    const user = userEvent.setup()
+    render(<App />)
+
+    const table = await screen.findByRole('table')
+    expect(table).toHaveTextContent('60 g')
+    expect(table).toHaveTextContent('6.00 u')
+
+    await fillAll(user)
+    await user.click(screen.getByRole('button', { name: 'Calculate' }))
+    await screen.findByText('6.00')
+
+    const historyCalls = fetchMock.mock.calls.filter(([url]) => url === '/api/history')
+    expect(historyCalls).toHaveLength(2)
+  })
+
+  it('says when there is no history yet', async () => {
+    mockFetch(200, {})
+    render(<App />)
+
+    expect(await screen.findByText(/No calculations yet/)).toBeInTheDocument()
   })
 })
