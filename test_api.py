@@ -3,7 +3,9 @@
 The numbers are arbitrary test values, not treatment settings.
 """
 
+import os
 import unittest
+from unittest import mock
 
 from fastapi.testclient import TestClient
 
@@ -13,9 +15,15 @@ from api import app, get_db
 
 def fresh_client():
     """A client backed by its own in-memory database."""
-    conn = history.connect(":memory:")
-    app.dependency_overrides[get_db] = lambda: conn
+    db = history.connect(":memory:")
+    app.dependency_overrides[get_db] = lambda: db
     return TestClient(app)
+
+
+def env(**values):
+    """Run with exactly these access settings (APP_PASSWORD, VERCEL), ignoring the real environment."""
+    cleaned = {k: v for k, v in os.environ.items() if k not in ("APP_PASSWORD", "VERCEL")}
+    return mock.patch.dict(os.environ, {**cleaned, **values}, clear=True)
 
 
 def body(**overrides):
@@ -32,7 +40,12 @@ def body(**overrides):
 
 
 class CarbCoverageEndpointTests(unittest.TestCase):
+    """Local development: no APP_PASSWORD, so no sign-in."""
+
     def setUp(self):
+        patcher = env()
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.client = fresh_client()
 
     def tearDown(self):
@@ -85,6 +98,77 @@ class CarbCoverageEndpointTests(unittest.TestCase):
         self.client.post("/api/carb-coverage", json=body(carbs_per_unit=0))
 
         self.assertEqual(self.client.get("/api/history").json(), [])
+
+
+class AccessTests(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(app.dependency_overrides.clear)
+
+    def start(self, **values):
+        patcher = env(**values)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return fresh_client()
+
+    def test_data_endpoints_need_sign_in_when_a_password_is_set(self):
+        client = self.start(APP_PASSWORD="correct horse")
+
+        self.assertEqual(client.get("/api/history").status_code, 401)
+        self.assertEqual(client.post("/api/carb-coverage", json=body()).status_code, 401)
+        self.assertEqual(
+            client.get("/api/session").json(), {"authenticated": False, "password_required": True}
+        )
+
+    def test_wrong_password_is_rejected(self):
+        client = self.start(APP_PASSWORD="correct horse")
+
+        response = client.post("/api/login", json={"password": "wrong"})
+
+        self.assertEqual(response.status_code, 401)
+        self.assertNotIn("silky_session", response.cookies)
+
+    def test_sign_in_then_use_then_sign_out(self):
+        client = self.start(APP_PASSWORD="correct horse")
+
+        self.assertEqual(client.post("/api/login", json={"password": "correct horse"}).status_code, 200)
+        self.assertEqual(
+            client.get("/api/session").json(), {"authenticated": True, "password_required": True}
+        )
+        self.assertEqual(client.post("/api/carb-coverage", json=body()).status_code, 200)
+        self.assertEqual(len(client.get("/api/history").json()), 1)
+
+        client.post("/api/logout")
+        self.assertEqual(client.get("/api/history").status_code, 401)
+
+    def test_changing_the_password_signs_everyone_out(self):
+        client = self.start(APP_PASSWORD="old password")
+        client.post("/api/login", json={"password": "old password"})
+
+        with env(APP_PASSWORD="new password"):
+            self.assertEqual(client.get("/api/history").status_code, 401)
+
+    def test_forged_cookie_is_rejected(self):
+        client = self.start(APP_PASSWORD="correct horse")
+        client.cookies.set("silky_session", "0" * 64, path="/api")
+
+        self.assertEqual(client.get("/api/history").status_code, 401)
+
+    def test_on_vercel_a_missing_password_blocks_data_instead_of_opening_it(self):
+        client = self.start(VERCEL="1")
+
+        self.assertEqual(client.get("/api/history").status_code, 503)
+        self.assertEqual(client.post("/api/login", json={"password": ""}).status_code, 503)
+        self.assertEqual(
+            client.get("/api/session").json(), {"authenticated": False, "password_required": True}
+        )
+
+    def test_locally_without_a_password_no_sign_in_is_needed(self):
+        client = self.start()
+
+        self.assertEqual(
+            client.get("/api/session").json(), {"authenticated": True, "password_required": False}
+        )
+        self.assertEqual(client.get("/api/history").status_code, 200)
 
 
 if __name__ == "__main__":

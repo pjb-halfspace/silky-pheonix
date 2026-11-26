@@ -1,0 +1,10 @@
+# Kept out of uploads to Vercel. Local data must never be deployed.
+data/
+*.db
+.venv/
+.env
+.env.*
+.playwright-mcp/
+web/node_modules/
+web/dist/
+__pycache__/

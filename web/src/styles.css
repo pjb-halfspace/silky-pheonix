@@ -335,3 +335,49 @@ tbody tr:last-child td {
 .num-strong {
   font-weight: 600;
 }
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.link-button {
+  width: auto;
+  margin: 0;
+  padding: 4px 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.9rem;
+}
+
+.link-button:hover:not(:disabled) {
+  background: none;
+  color: var(--text);
+}
+
+.login-page {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding-top: 16px;
+}
+
+.login {
+  width: 100%;
+  max-width: 380px;
+  padding: 28px 24px;
+}
+
+.login h1 {
+  margin: 4px 0 20px;
+  font-size: 1.6rem;
+}
+
+.login-error {
+  margin: 12px 0 0;
+  color: var(--error-text);
+  font-size: 0.9rem;
+}

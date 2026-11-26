@@ -13,36 +13,52 @@ export type CarbCoverageResult = {
   previous_meal_carbs_g: number
 }
 
-/** Calls the FastAPI server. Throws an Error with the server's message on failure. */
-export async function fetchCarbCoverage(request: CarbCoverageRequest): Promise<CarbCoverageResult> {
-  let response: Response
-  try {
-    response = await fetch('/api/carb-coverage', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(request),
-    })
-  } catch {
-    throw new Error('Could not reach the server. Is the API running on port 8000?')
-  }
-
-  if (!response.ok) {
-    const body = await response.json().catch(() => null)
-    const detail = body?.detail
-    // Our own validation errors are strings; FastAPI's schema errors are a list.
-    throw new Error(typeof detail === 'string' ? detail : `The server returned ${response.status}.`)
-  }
-  return response.json()
-}
-
 export type HistoryEntry = CarbCoverageRequest &
   CarbCoverageResult & {
     id: number
     created_at: string
   }
 
-export async function fetchHistory(): Promise<HistoryEntry[]> {
-  const response = await fetch('/api/history')
-  if (!response.ok) throw new Error(`Could not load history (${response.status}).`)
+/** The server wants the user to sign in (again). */
+export class UnauthorizedError extends Error {
+  constructor() {
+    super('Please sign in again.')
+    this.name = 'UnauthorizedError'
+  }
+}
+
+/** Sends a request to the API and returns its JSON. Throws an Error with the server's message on failure. */
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(path, {
+      ...init,
+      headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
+    })
+  } catch {
+    throw new Error('Could not reach the server. Is the API running?')
+  }
+
+  if (response.status === 401 && path !== '/api/login') throw new UnauthorizedError()
+  if (!response.ok) {
+    const body = await response.json().catch(() => null)
+    const detail = body?.detail
+    // Our own errors are strings; FastAPI's schema errors are a list.
+    throw new Error(typeof detail === 'string' ? detail : `The server returned ${response.status}.`)
+  }
   return response.json()
 }
+
+export const fetchCarbCoverage = (body: CarbCoverageRequest) =>
+  request<CarbCoverageResult>('/api/carb-coverage', { method: 'POST', body: JSON.stringify(body) })
+
+export const fetchHistory = () => request<HistoryEntry[]>('/api/history')
+
+export type SessionStatus = { authenticated: boolean; password_required: boolean }
+
+export const fetchSession = () => request<SessionStatus>('/api/session')
+
+export const login = (password: string) =>
+  request<SessionStatus>('/api/login', { method: 'POST', body: JSON.stringify({ password }) })
+
+export const logout = () => request<SessionStatus>('/api/logout', { method: 'POST' })

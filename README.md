@@ -83,10 +83,15 @@ treatment settings.
   message from `insulin_math`.
 - **Frontend:** React + TypeScript with Vite (`web/`). The dev server proxies `/api` to port 8000.
 - **History:** every successful calculation is saved with a UTC timestamp, all inputs and both
-  results, in a local SQLite file (`history.py`, standard library only). `GET /api/history` returns
-  the latest 50, newest first, and the UI lists them under the form. Rejected inputs are not saved.
-  The file is `data/silky.db` (git-ignored); set `SILKY_DB_PATH` to use another one. Inspect it with
-  `sqlite3 data/silky.db "select * from estimates"`.
+  results (`history.py`). `GET /api/history` returns the latest 50, newest first, and the UI lists
+  them under the form. Rejected inputs are not saved.
+  - In production, history goes to **Postgres** (Neon) whenever `DATABASE_URL` is set.
+  - Locally, without `DATABASE_URL`, it goes to a SQLite file, `data/silky.db` (git-ignored; set
+    `SILKY_DB_PATH` to use another one). Inspect it with
+    `sqlite3 data/silky.db "select * from estimates"`.
+- **Password:** when `APP_PASSWORD` is set, the app asks for it and the API refuses data requests
+  without a valid session cookie (30 days). Locally, without `APP_PASSWORD`, there is no sign-in.
+  On Vercel a missing `APP_PASSWORD` blocks the data instead of leaving it open.
 - Python dependencies are managed with [uv](https://docs.astral.sh/uv/), frontend ones with npm.
 
 **Run it** (needs `uv` and Node):
@@ -105,14 +110,29 @@ cd web && npm install && npm run dev   # UI
 **Checks:**
 
 ```bash
-uv run python -m unittest -v           # Python tests (math + API)
+uv run python -m unittest -v           # Python tests (math, history, API)
 cd web && npm run typecheck && npm run lint && npm test
 ```
+
+The history tests also run against Postgres when `TEST_DATABASE_URL` is set to a Postgres URL
+(Neon's unpooled one). Each run uses its own temporary schema and drops it afterwards.
+
+### Hosting (Vercel + Neon)
+
+- `vercel.json` sets up two Vercel services in one project: the React build from `web/` and FastAPI
+  from `api.py`. `/api/*` goes to FastAPI and everything else to the React app. Functions run in
+  Frankfurt (`fra1`).
+- The database is Neon Postgres, added from the Vercel Marketplace in the Frankfurt region. It
+  provides `DATABASE_URL`, and the table is created on first use.
+- Production needs `APP_PASSWORD` set in the Vercel project's environment variables.
+- `.vercelignore` keeps local data, virtualenvs and build output out of uploads.
+- Deploy with `npx vercel deploy --prod`.
 
 ## Open questions
 
 - [x] Tech stack: web first, React frontend on a FastAPI backend
 - [ ] Estimation approach: rule-based formula (carb ratio + correction factor) with lifestyle
       adjustments, an LLM, or both
-- [ ] Where profile and dose history are stored once hosted (local SQLite for now), and how it is kept private (health data under GDPR)
+- [x] Where history is stored: Neon Postgres (EU) in production, SQLite locally
+- [ ] How it is kept private beyond the shared password (health data under GDPR): per-user accounts, retention, privacy note
 - [ ] Exercise and stress inputs: in the MVP or later?
